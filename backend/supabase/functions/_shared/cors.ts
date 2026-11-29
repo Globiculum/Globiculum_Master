@@ -3,10 +3,15 @@
 
 // Allowed origins - add production domains here
 const ALLOWED_ORIGINS = [
-  'https://academi-align.app',
-  'https://www.academi-align.app',
+  // The live site (since 29 Nov 2026). Listed first: it is also the fallback
+  // origin sent to anything not on this list.
+  'https://globiculum.com',
+  'https://www.globiculum.com',
+  // The previous domain, kept while it still serves the site.
   'https://arnaintellignece.com',
   'https://www.arnaintellignece.com',
+  'https://academi-align.app',
+  'https://www.academi-align.app',
   'https://lovable.dev',
 ];
 

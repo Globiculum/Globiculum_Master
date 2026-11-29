@@ -134,7 +134,7 @@ serve(async (req) => {
           </ul>
           <p>To get started, simply sign up or log in to Globiculum with this email address (<strong>${guardianEmail}</strong>). Your guardian access will be activated automatically.</p>
           <div style="margin: 30px 0;">
-            <a href="${Deno.env.get('SITE_URL') || 'https://academi-align.app'}/auth" 
+            <a href="${Deno.env.get('SITE_URL') || 'https://globiculum.com'}/auth"
                style="background-color: #1a1a2e; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; display: inline-block;">
               Accept Invitation
             </a>

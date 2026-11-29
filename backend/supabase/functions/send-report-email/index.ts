@@ -188,7 +188,7 @@ serve(async (req) => {
     }
 
     // Build the view URL
-    const siteUrl = Deno.env.get("SITE_URL") || "https://academi-align.app";
+    const siteUrl = Deno.env.get("SITE_URL") || "https://globiculum.com";
     const viewUrl = `${siteUrl}/reports`;
     console.log(`[send-report-email] Built report view URL: ${viewUrl}`);
 

@@ -33,6 +33,22 @@ Don't run the `migration repair` command it suggests.
 
 Never run `supabase db reset --linked`: it erases the live database.
 
+## The site's domain
+
+The live site is `https://globiculum.com` (since 29 Nov 2026; before that `arnaintellignece.com`).
+When the domain changes:
+
+- Add it to `ALLOWED_ORIGINS` in `functions/_shared/cors.ts` and redeploy every function that imports
+  it (`grep -l _shared/cors.ts functions/*/index.ts`). Until then the browser blocks their replies on
+  the new domain: reports, the consent card and voice typing fail.
+- Authentication > URL Configuration: the Site URL and the Redirect URLs (`/auth/callback`,
+  `/reset-password`), or sign-up and password emails send people to the old domain.
+- Redirect the old domain to the new one (Cloudflare redirect rule). Once it is off the Redirect
+  URLs, a sign-up, password reset or Google sign-in started there lands on the new domain, where the
+  browser has no session for it, and fails.
+- The Google OAuth client's JavaScript origin (below).
+- `SITE_URL` (unset) falls back to `https://globiculum.com` in send-report-email and invite-guardian.
+
 ## Sign-in settings (Authentication, in the dashboard)
 
 Auth settings live in the Supabase dashboard, not in `config.toml` (it holds only the project id).
@@ -44,17 +60,20 @@ The button is always shown. Until Google is switched on, it says so instead of r
 reads the public `/auth/v1/settings`). To switch it on:
 
 1. **Google Cloud console** (APIs & Services):
-   - OAuth consent screen: app name Globiculum, a support email, app domain `arnaintellignece.com`,
+   - OAuth consent screen: app name Globiculum, a support email, app domain `globiculum.com`,
      scopes `openid`, `email`, `profile` only. Publish the app (In production) so any Google account
      can sign in, not only test users.
    - Credentials > Create OAuth client ID > Web application:
-     - Authorised JavaScript origins: `https://arnaintellignece.com` (and `http://localhost:8080` for local testing).
+     - Authorised JavaScript origins: `https://globiculum.com` (and `http://localhost:8080` for local testing).
      - Authorised redirect URI: `https://ocrpjxpntzqzcsmedqwm.supabase.co/auth/v1/callback`
    - Copy the client ID and client secret.
 2. **Supabase dashboard** > Authentication:
    - Sign In / Providers > Google: enable, paste the client ID and secret, save.
-   - URL Configuration: Site URL `https://arnaintellignece.com`. Redirect URLs must include
-     `https://arnaintellignece.com/auth/callback` (and `http://localhost:8080/auth/callback` for local use).
+   - URL Configuration: Site URL `https://globiculum.com`. Redirect URLs must include
+     `https://globiculum.com/auth/callback` and `https://globiculum.com/reset-password`, and
+     `http://localhost:8080/**` for local use. The `/**` matters there: the app adds `?next=...` to
+     these addresses, and an exact entry doesn't match a query string (the live domain is covered
+     anyway, because Supabase allows any address on the Site URL's own domain).
      The app returns to `/auth/callback?via=google&next=...&terms=...`.
 3. Check: `https://ocrpjxpntzqzcsmedqwm.supabase.co/auth/v1/settings` (with the publishable key as
    `apikey`) shows `"google": true`; then try "Continue with Google" on the live site.
