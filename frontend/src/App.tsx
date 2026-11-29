@@ -11,7 +11,8 @@ import Signup from "./pages/Signup";
 import ForgotPassword from "./pages/ForgotPassword";
 import AuthCallback from "./pages/AuthCallback";
 import ResetPassword from "./pages/ResetPassword";
-import LegalPlaceholder from "./pages/LegalPlaceholder";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
 import DashboardPage from "./pages/DashboardPage";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -115,9 +116,9 @@ const App = () => (
           <Route path="/forgot-password" element={<ForgotPassword />} />
           {/* Old combined page: redirects to /login or /signup. */}
           <Route path="/auth" element={<Auth />} />
-          {/* Placeholders until the real documents exist (T27). */}
-          <Route path="/terms" element={<LegalPlaceholder title="Terms of Service" />} />
-          <Route path="/privacy" element={<LegalPlaceholder title="Privacy Policy" />} />
+          {/* Public: Sign up, the consent card and Google's brand check link here (T27). */}
+          <Route path="/terms" element={<TermsOfService />} />
+          <Route path="/privacy" element={<PrivacyPolicy />} />
           {/* Landing target for every emailed auth link (signup confirmation,
               email change, magic link). Must stay public — the user is by
               definition not signed in yet when they arrive here. */}
