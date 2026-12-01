@@ -1,7 +1,10 @@
 import { useEffect, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, ChartNoAxesColumnIncreasing, Globe } from "lucide-react";
-import logo from "@/assets/Globiculum_BBG.png";
+// The wordmark for light backgrounds (dark letters, no box): the designer's
+// SVG 1 of 1 Dec 2026, cropped to the logo (viewBox 0 322 810 166). It
+// replaced the dark-box Globiculum_BBG.png.
+import logo from "@/assets/globiculum-wordmark-light.svg";
 // The family (with table, book and globe), cut out of the designer's
 // background picture with rembg (isnet-general-use), transparent WebP, 990 x 493.
 import familyPhoto from "@/assets/auth-family.webp";
@@ -59,7 +62,7 @@ const AuthLayout = ({ pageTitle, title, subtitle, children, footer, centered = f
         {/* The page's banner landmark: headline, subtitle, features and photo. */}
         <header className="ga-left">
           <Link to="/" className="ga-logo-link">
-            <img src={logo} alt="Globiculum" className="ga-logo" width={188} height={52} />
+            <img src={logo} alt="Globiculum" className="ga-logo" width={176} height={36} />
           </Link>
           <span aria-hidden="true" className="ga-accent" />
           <h1 className="ga-h1">

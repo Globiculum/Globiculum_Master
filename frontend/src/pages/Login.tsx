@@ -108,11 +108,7 @@ const Login = () => {
   return (
     <AuthLayout
       pageTitle="Log in | Globiculum"
-      title={
-        <>
-          Welcome back <span aria-hidden="true">👋</span>
-        </>
-      }
+      title="Welcome back"
       subtitle="Log in to continue learning with Globiculum."
       footer={
         <>
