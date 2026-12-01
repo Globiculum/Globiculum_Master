@@ -8,6 +8,19 @@ import { PARENT_A, PASSWORD } from "./testData";
 
 const progress = (page: Page) => page.getByRole("progressbar", { name: "Answers given" });
 const nextButton = (page: Page) => page.getByRole("button", { name: "Next", exact: true });
+// A step's summary (or last card) names the step it continues to; there is no
+// page-level Continue / Previous bar any more.
+const continueTo = (page: Page, step: string) => page.getByRole("button", { name: `Continue to ${step}`, exact: true });
+// An earlier step in "Your Process" (a button since 1 Dec), and a card's own
+// "Back to <step>" (the last match: the stepper sits above the cards).
+const stepperStep = (page: Page, step: string) =>
+  page.getByRole("list", { name: "Assessment progress" }).getByRole("button", { name: `Back to ${step}`, exact: true });
+const cardBackTo = (page: Page, step: string) => page.getByRole("button", { name: `Back to ${step}`, exact: true }).last();
+// A step's panel on the left (desktop; the same pattern in every step since
+// 1 Dec, replacing the Academic step's chips), and the item open in it.
+const stepPanel = (page: Page, name: string) => page.getByRole("navigation", { name });
+const openItem = (page: Page, name: string) => stepPanel(page, name).locator('[aria-current="step"]');
+const ACADEMIC = "Academic path progress";
 const cardTitle = (page: Page, title: string | RegExp) => page.locator("#main-content h4", { hasText: title });
 
 async function openParentForm(page: Page) {
@@ -103,6 +116,12 @@ test("the School step starts at 0%, grows with answers, and asks Previous Learni
   await expect(page.getByRole("heading", { name: "School profile is ready." })).toBeVisible();
   await expect(page.getByText("Yes · CBSE Grade 1–Grade 3")).toBeVisible();
   await expect(progress(page)).toHaveAttribute("aria-valuenow", "33");
+
+  // An answered question in the panel opens its card, like the summary's pencil.
+  await stepPanel(page, "Parent school profile progress").getByRole("button", { name: "Grade", exact: true }).click();
+  await expect(cardTitle(page, "What grade is your child in?")).toBeVisible();
+  await page.getByRole("radio", { name: "4", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "School profile is ready." })).toBeVisible();
 });
 
 test("a refresh warns first, then reopens the form on the card the parent was on", async ({ page }) => {
@@ -128,25 +147,30 @@ test("the Academic step opens one section at a time, then Learning Profile asks 
   await answerSchoolUpToPreviousLearning(page);
   await page.getByRole("radio", { name: "No", exact: true }).click();
   await expect(page.getByRole("heading", { name: "School profile is ready." })).toBeVisible();
-  await nextButton(page).click(); // the summary's Next moves on to the Academic step
+  await expect(page.getByRole("button", { name: "Continue", exact: true })).toHaveCount(0); // no page-level bar
+  await continueTo(page, "Academic Path").click();
 
-  const sections = page.getByRole("list", { name: "Academic Path sections" });
-  await expect(sections.getByRole("button", { name: /Core subjects/ })).toHaveAttribute("aria-current", "step");
+  // The step's panel, as on the School step (no chips above the cards any more).
+  await expect(openItem(page, ACADEMIC)).toHaveText("Core subjects");
+  await expect(page.getByRole("list", { name: "Academic Path sections" })).toHaveCount(0);
   // A later section stays closed until the core subjects are answered.
-  await expect(sections.getByRole("button", { name: /Languages/ })).toBeDisabled();
+  await expect(stepPanel(page, ACADEMIC).getByRole("button")).toHaveCount(0);
+  // The first card's Back returns to the School step's summary.
+  await expect(cardBackTo(page, "School Profile")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Back to School Profile", exact: true })).toHaveCount(2); // and the stepper
 
   await answerAllSubjects(page, "Core subjects are ready.");
   await nextButton(page).click();
-  if (await sections.getByRole("button", { name: /Electives/ }).getAttribute("aria-current")) {
+  if ((await openItem(page, ACADEMIC).textContent()) === "Electives") {
     await answerAllSubjects(page, "Electives are ready.");
     await nextButton(page).click();
   }
 
-  await expect(sections.getByRole("button", { name: /Languages/ })).toHaveAttribute("aria-current", "step");
+  await expect(openItem(page, ACADEMIC)).toHaveText("Indian & foreign languages");
   await expect(cardTitle(page, "Which Indian languages does your child know?")).toBeVisible();
   // Back on a section's first card returns to the section before it.
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(sections.getByRole("button", { name: /Languages/ })).not.toHaveAttribute("aria-current", "step");
+  await expect(openItem(page, ACADEMIC)).not.toHaveText("Indian & foreign languages");
   await nextButton(page).click();
 
   await page.getByRole("button", { name: "Skip, knows none" }).click();
@@ -154,21 +178,55 @@ test("the Academic step opens one section at a time, then Learning Profile asks 
   await expect(page.getByRole("heading", { name: "Language Exposure is ready" })).toBeVisible();
   await nextButton(page).click();
 
-  await expect(sections.getByRole("button", { name: /Performance/ })).toHaveAttribute("aria-current", "step");
+  await expect(openItem(page, ACADEMIC)).toHaveText("Overall performance");
   await expect(nextButton(page)).toBeDisabled();
+
+  // The panel opens any section already reached, back or forward.
+  await stepPanel(page, ACADEMIC).getByRole("button", { name: "Core subjects" }).click();
+  await expect(page.getByRole("heading", { name: "Core subjects are ready." })).toBeVisible();
+  await stepPanel(page, ACADEMIC).getByRole("button", { name: "Overall performance" }).click();
+  await expect(openItem(page, ACADEMIC)).toHaveText("Overall performance");
+
+  // From deep inside the step, one tap on "Your Process" goes back to the School
+  // step (not Back through every card), and Continue there reopens Academic
+  // where the parent left off.
+  await expect(stepperStep(page, "Academic Path")).toHaveCount(0); // only earlier steps are buttons
+  await stepperStep(page, "School Profile").click();
+  await expect(page.getByRole("heading", { name: "School profile is ready." })).toBeVisible();
+  await continueTo(page, "Academic Path").click();
+  await expect(openItem(page, ACADEMIC)).toHaveText("Overall performance");
+
   await page.getByRole("radio", { name: "On Track" }).click();
-  await nextButton(page).click(); // last section for an elementary child: on to Learning Profile
+  await nextButton(page).click(); // last section for an elementary child: the step's summary
+
+  // The Academic summary, like the School one: the panel of sections on the
+  // left, a row per section with a pencil on the right.
+  await expect(page.getByRole("heading", { name: "Academic path is ready." })).toBeVisible();
+  await expect(stepPanel(page, ACADEMIC)).toContainText("Overall performance");
+  await expect(openItem(page, ACADEMIC)).toHaveCount(0); // every section done, none open
+  await expect(page.getByRole("button", { name: /Overall Performance\s*On Track/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Languages\s*None/ })).toBeVisible();
+  // A pencil opens that section; its Next comes straight back to the summary.
+  await page.getByRole("button", { name: /Overall Performance\s*On Track/ }).click();
+  await page.getByRole("radio", { name: "Above Average" }).click();
+  await nextButton(page).click();
+  await expect(page.getByRole("button", { name: /Overall Performance\s*Above Average/ })).toBeVisible();
+  await continueTo(page, "Learning Profile").click();
 
   await expect(cardTitle(page, "How does your child learn best?")).toBeVisible();
   await expect(progress(page)).toHaveAttribute("aria-valuenow", "66");
+  // Back on the step's first card reopens the Academic summary.
+  await cardBackTo(page, "Academic Path").click();
+  await expect(page.getByRole("heading", { name: "Academic path is ready." })).toBeVisible();
+  await continueTo(page, "Learning Profile").click();
 
   // Learning Profile: learning style, then the optional notes. Biggest
   // Concerns and Preferred Support are no longer asked (removed 23 Nov).
-  await expect(page.getByText("Learning Style · 1 of 2")).toBeVisible();
+  await expect(openItem(page, "Learning profile progress")).toHaveText("How your child learns");
   await page.getByRole("checkbox", { name: /visually through diagrams/ }).click();
   await expect(progress(page)).toHaveAttribute("aria-valuenow", "100");
   await nextButton(page).click();
-  await expect(page.getByText("Additional Notes · 2 of 2")).toBeVisible();
+  await expect(openItem(page, "Learning profile progress")).toHaveText("Additional notes");
   await page.getByRole("button", { name: "Skip, no notes" }).click();
 
   await expect(page.getByText("Asha's Review")).toBeVisible();
@@ -202,15 +260,14 @@ test("the student form gets the same journey: one question or section at a time,
   await expect(page.locator("#edu-history-from-0")).toBeVisible();
   await page.getByRole("radio", { name: "No", exact: true }).click();
   await expect(page.getByRole("heading", { name: "You're all set." })).toBeVisible();
-  await nextButton(page).click();
+  await continueTo(page, "Academic Profile").click();
 
   // Academic: one section at a time.
-  const sections = page.getByRole("list", { name: "Academic Path sections" });
-  await expect(sections.getByRole("button", { name: /Core subjects/ })).toHaveAttribute("aria-current", "step");
-  await expect(sections.getByRole("button", { name: /Languages/ })).toBeDisabled();
+  await expect(openItem(page, ACADEMIC)).toHaveText("Core subjects");
+  await expect(stepPanel(page, ACADEMIC).getByRole("button")).toHaveCount(0);
   await answerAllSubjects(page, "Core subjects are ready.");
   await nextButton(page).click();
-  if (await sections.getByRole("button", { name: /Electives/ }).getAttribute("aria-current")) {
+  if ((await openItem(page, ACADEMIC).textContent()) === "Electives") {
     await answerAllSubjects(page, "Electives are ready.");
     await nextButton(page).click();
   }
@@ -218,10 +275,24 @@ test("the student form gets the same journey: one question or section at a time,
   await page.getByRole("button", { name: "Skip, not studying one" }).click();
   await nextButton(page).click();
   await page.getByRole("radio", { name: "On Track" }).click();
-  await nextButton(page).click(); // last section: on to Almost Done
+  await nextButton(page).click(); // last section: the step's summary
+  await expect(page.getByRole("heading", { name: "Your academic path is ready." })).toBeVisible();
+  await continueTo(page, "Wrap-up").click();
 
-  // Almost Done: one question per card; the notes are marked optional.
+  // Almost Done: one question per card, with the same panel on the left; the
+  // notes are marked optional.
   await expect(cardTitle(page, "Which learning style suits you best?")).toBeVisible();
+  await expect(cardBackTo(page, "Academic Profile")).toBeVisible();
+  // "Your Process" goes straight back to the first step; a finished step opens
+  // at its summary, and a finished Academic step at its own.
+  await stepperStep(page, "Student Profile").click();
+  await expect(page.getByRole("heading", { name: "You're all set." })).toBeVisible();
+  await continueTo(page, "Academic Profile").click();
+  await expect(page.getByRole("heading", { name: "Your academic path is ready." })).toBeVisible();
+  await expect(stepPanel(page, ACADEMIC)).toContainText("Overall performance");
+  await continueTo(page, "Wrap-up").click();
+  await expect(cardTitle(page, "Which learning style suits you best?")).toBeVisible();
+  await expect(openItem(page, "Wrap-up progress")).toHaveText("Learning style");
   await expect(nextButton(page)).toBeDisabled();
   await page.getByRole("checkbox", { name: /Visual Learning/ }).click();
   await nextButton(page).click();

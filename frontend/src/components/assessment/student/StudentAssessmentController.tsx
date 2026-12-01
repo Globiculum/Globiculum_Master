@@ -4,7 +4,7 @@ import AssessmentLayout from "./ui/AssessmentLayout";
 import type { AssessmentStepperStep as StepperStep } from "../shared/AssessmentStepper";
 import { useStudentAssessmentState } from "./state/useStudentAssessmentState";
 import { useStudentAssessmentNavigation } from "./navigation/useStudentAssessmentNavigation";
-import { studentStepShares, validateStudentAssessmentStep } from "./validation/studentAssessmentValidation";
+import { studentStepShares } from "./validation/studentAssessmentValidation";
 import { useScrollToFirstInvalidField } from "../shared/useScrollToFirstInvalidField";
 import StudentProfileStep from "./steps/StudentProfileStep";
 import AcademicProfileStep from "./steps/AcademicProfileStep";
@@ -28,6 +28,15 @@ const STEPS: StepperStep[] = [
   { id: "wrapup", title: "Almost Done", icon: Wand2 },
   { id: "review", title: "Review", icon: ClipboardCheck },
 ];
+
+// The steps as the cards' buttons name them ("Continue to Wrap-up"): the
+// titles above, except "Almost Done", which reads oddly after "Continue to".
+const STEP_BUTTON_NAME: Record<string, string> = {
+  profile: "Student Profile",
+  academic: "Academic Profile",
+  wrapup: "Wrap-up",
+  review: "Review",
+};
 
 // Single source of truth for the Student flow's step count, so pages that
 // reference it before this controller mounts (e.g. the persona-selection
@@ -109,8 +118,6 @@ const StudentAssessmentController = ({
   const [subjectsComplete, setSubjectsComplete] = useState(false);
   const [subjectsProgress, setSubjectsProgress] = useState<SubjectProgress | null>(null);
   const stepContext = { subjectsComplete };
-  // Continue stays dimmed until every required answer on the step is in.
-  const canProceed = validateStudentAssessmentStep(navigation.stepId, formData, stepContext).valid;
 
   // Closing the tab loses the answers (kept in this tab only), so the browser
   // asks first once anything has been entered.
@@ -142,8 +149,12 @@ const StudentAssessmentController = ({
     setRecordField: handleSetRecordField,
     errors: navigation.errors,
     validationAttempt: navigation.validationAttempt,
-    // Next on a step's last card does what the page's Continue does.
+    // The cards are the only navigation: a step's summary or last card
+    // continues to the next step (named), and its first card goes back.
     onContinue: () => navigation.goNext(formData, stepContext),
+    onPrevStep: navigation.isFirstStep ? undefined : navigation.goPrev,
+    prevStepName: STEP_BUTTON_NAME[STEPS[navigation.stepIndex - 1]?.id],
+    nextStepName: STEP_BUTTON_NAME[STEPS[navigation.stepIndex + 1]?.id],
   };
 
   const renderStep = () => {
@@ -180,10 +191,7 @@ const StudentAssessmentController = ({
       steps={STEPS}
       currentIndex={navigation.stepIndex}
       stepShares={studentStepShares(formData, subjectsProgress)}
-      onBack={navigation.goPrev}
-      onNext={() => navigation.goNext(formData, stepContext)}
-      canProceed={canProceed}
-      isFirstStep={navigation.isFirstStep}
+      onStepSelect={navigation.goToStep}
       isLastStep={navigation.isLastStep}
       isRetake={isRetake}
       onSkipToReview={isRetake && !navigation.isLastStep ? handleSkipToReview : undefined}

@@ -1,13 +1,11 @@
 import { useLayoutEffect, useState, type ComponentType, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
-import { ArrowUpCircle, BarChart3, BookOpen, Check, Equal, Globe2, Minus, Target } from "lucide-react";
-import editIcon from "@/assets/icons-3d/edit.png";
+import { ArrowUpCircle, BarChart3, BookOpen, Equal, Globe2, Target } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import {
-  GlobiculumChecklistIcon,
   GlobiculumEducationIcon,
   GlobiculumGlobeIcon,
   GlobiculumGradeIcon,
@@ -31,6 +29,8 @@ import InputCard from "../../shared/InputCard";
 import FieldError from "../../shared/FieldError";
 import FlashcardShell from "../../shared/FlashcardShell";
 import CardNav from "../../shared/CardNav";
+import StepSummaryCard from "../../shared/StepSummaryCard";
+import StepNavPanel, { type StepNavItem, type StepNavStatus } from "../../shared/StepNavPanel";
 import OptionalLabel from "../../shared/OptionalLabel";
 import EducationHistoryList from "../../shared/EducationHistoryList";
 import { EMPTY_EDUCATION_ENTRY, priorGradeOptions } from "../../shared/priorGrades";
@@ -602,140 +602,9 @@ const buildSummarySections = (formData: AssessmentFormData, streamElectives: Str
   ];
 };
 
-type NavStatus = "completed" | "current" | "upcoming" | "skipped";
-
-const NAV_DOT_STYLE: Record<NavStatus, string> = {
-  completed: "border-secondary bg-secondary text-secondary-foreground",
-  current: "border-violet bg-violet text-violet-foreground shadow-glow-sm",
-  upcoming: "border-border bg-card text-transparent",
-  skipped: "border-border bg-muted text-muted-foreground",
-};
-const NAV_LINE_STYLE: Record<NavStatus, string> = {
-  completed: "bg-secondary",
-  current: "bg-violet",
-  upcoming: "bg-border",
-  skipped: "bg-border",
-};
-const NAV_LABEL_STYLE: Record<NavStatus, string> = {
-  completed: "text-foreground",
-  current: "text-foreground font-semibold",
-  upcoming: "text-muted-foreground",
-  skipped: "text-muted-foreground/70",
-};
-
-interface NavItem {
-  key: string;
-  label: string;
-  status: NavStatus;
-  sublabel?: string;
-  onClick?: () => void;
-  milestone: Milestone;
-}
-
-const NavDot = ({ status }: { status: NavStatus }) => (
-  <span
-    className={cn(
-      "relative z-10 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-200",
-      NAV_DOT_STYLE[status]
-    )}
-  >
-    {status === "completed" && <Check className="h-2.5 w-2.5" aria-hidden="true" />}
-    {status === "skipped" && <Minus className="h-2 w-2" aria-hidden="true" />}
-    {status === "current" && <span className="h-1 w-1 rounded-full bg-white" aria-hidden="true" />}
-  </span>
-);
-
-const NavRow = ({ item, isLast }: { item: NavItem; isLast: boolean }) => {
-  const content = (
-    <>
-      <NavDot status={item.status} />
-      <span className="min-w-0">
-        <span className={cn("block truncate text-[11px]", NAV_LABEL_STYLE[item.status])}>{item.label}</span>
-        {item.sublabel && (
-          <span
-            className={cn(
-              "block truncate text-[11px]",
-              item.status === "completed" && "font-medium text-secondary",
-              item.status === "current" && "font-medium text-violet",
-              (item.status === "skipped" || item.status === "upcoming") && "text-muted-foreground/70"
-            )}
-          >
-            {item.sublabel}
-          </span>
-        )}
-      </span>
-    </>
-  );
-
-  return (
-    <li className="relative pb-2 last:pb-0">
-      {!isLast && <span className={cn("absolute left-[6px] top-5 h-full w-0.5", NAV_LINE_STYLE[item.status])} aria-hidden="true" />}
-      {item.onClick ? (
-        <button
-          type="button"
-          onClick={item.onClick}
-          className="relative z-10 flex w-full items-center gap-2 rounded-lg p-0.5 text-left transition-colors hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {content}
-        </button>
-      ) : (
-        <div className={cn("relative z-10 flex items-center gap-2 rounded-lg p-0.5", item.status === "current" && "bg-violet/5")}>{content}</div>
-      )}
-    </li>
-  );
-};
-
-// Groups navItems into their conceptual milestones for presentation only —
-// the underlying item order/status/onClick logic is untouched.
-type NavRenderEntry = { type: "header"; key: string; label: Milestone } | { type: "item"; item: NavItem };
-
-const buildNavRenderEntries = (navItems: NavItem[]): NavRenderEntry[] => {
-  const currentMilestone = navItems.find((i) => i.status === "current")?.milestone;
-  const entries: NavRenderEntry[] = [];
-  let lastMilestone: Milestone | null = null;
-  for (const item of navItems) {
-    if (item.milestone !== lastMilestone) {
-      entries.push({ type: "header", key: `header-${item.milestone}`, label: item.milestone });
-      lastMilestone = item.milestone;
-    }
-    // Keep the nav uncluttered: a not-yet-reached step only shows once its
-    // own milestone group is the one currently being worked on — future
-    // groups still show their header (so the roadmap stays visible) but not
-    // every individual field inside them yet. Anything already answered (or
-    // already passed) stays visible regardless of milestone.
-    if (item.status !== "upcoming" || item.milestone === currentMilestone) {
-      entries.push({ type: "item", item });
-    }
-  }
-  return entries;
-};
-
-const NavPanel = ({ navItems }: { navItems: NavItem[] }) => {
-  const entries = buildNavRenderEntries(navItems);
-  return (
-    <nav aria-label="Student profile progress" className="hidden lg:block lg:w-[152px] lg:shrink-0">
-      <div className="lg:sticky lg:top-4">
-        <ol>
-          {entries.map((entry, i) => {
-            if (entry.type === "header") {
-              return (
-                <li key={entry.key} className="list-none pb-0.5 pt-2.5 first:pt-0">
-                  <span className="text-sm font-bold tracking-wide text-muted-foreground/60">{entry.label}</span>
-                </li>
-              );
-            }
-            // Connecting line stops at the last row of each milestone group
-            // rather than the very last row overall, so groups read as
-            // distinct clusters instead of one continuous chain.
-            const nextEntry = entries[i + 1];
-            const isGroupEnd = !nextEntry || nextEntry.type === "header";
-            return <NavRow key={entry.item.key} item={entry.item} isLast={isGroupEnd} />;
-          })}
-        </ol>
-      </div>
-    </nav>
-  );
-};
+// The panel on the left of the cards: shared/StepNavPanel.tsx.
+type NavStatus = StepNavStatus;
+type NavItem = StepNavItem & { milestone: Milestone };
 
 const MobileProgress = ({ navItems, activeLabel, position, total }: { navItems: NavItem[]; activeLabel: string; position: number; total: number }) => (
   <div className="mb-4 lg:hidden">
@@ -809,13 +678,15 @@ interface StudentProfileWizardProps {
   formData: AssessmentFormData;
   setField: <K extends keyof AssessmentFormData>(field: K, value: AssessmentFormData[K]) => void;
   errors: Record<string, string>;
-  /** The page's Continue: Next on the finished summary moves to the next step. */
+  /** Validates the step and moves on: Continue on the finished summary. */
   onContinue?: () => void;
+  /** The next step's name, for "Continue to …". */
+  nextStepName?: string;
 }
 
 const ADVANCE_DELAY_MS = 420;
 
-const StudentProfileWizard = ({ formData, setField, errors, onContinue }: StudentProfileWizardProps) => {
+const StudentProfileWizard = ({ formData, setField, errors, onContinue, nextStepName }: StudentProfileWizardProps) => {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const streamElectives = useStreamElectives(formData);
   const sequence = buildCardSequence(formData, streamElectives);
@@ -931,6 +802,11 @@ const StudentProfileWizard = ({ formData, setField, errors, onContinue }: Studen
     setCurrentCardId(id);
   };
 
+  const openFromPanel = (id: ProfileFieldId) => {
+    if (phase === "summary") editCard(id);
+    else if (!isTransitioning) setCurrentCardId(id);
+  };
+
   // Summary "Back" reopens the last question.
   const backFromSummary = () => {
     setEditingSingleCard(false);
@@ -982,62 +858,31 @@ const StudentProfileWizard = ({ formData, setField, errors, onContinue }: Studen
       label: card.navLabel,
       milestone: card.milestone,
       status,
-      // Display-only — editing an already-answered step now happens in
-      // exactly one place (the summary page's own pencil-icon rows, via
-      // buildSummarySections below), not also here mid-sequence. Two
-      // separate ways to trigger the same edit was the redundancy being
-      // removed; editCard(card.id) is still what the summary rows call.
-      onClick: undefined,
+      // A question already reached opens its card (since 1 Dec 2026, so the
+      // panel works like the Academic step's): on the summary like its pencil
+      // (back to the summary after), otherwise just that card, carrying on in
+      // order from there. Questions not yet reached stay closed.
+      onClick: status === "completed" || status === "skipped" ? () => openFromPanel(card.id) : undefined,
     };
   });
 
   if (phase === "summary") {
-    const sections = buildSummarySections(formData, streamElectives);
-    const answeredCount = sections.filter((s) => s.value).length;
+    const rows = buildSummarySections(formData, streamElectives).map(({ editCardId, ...row }) => ({ ...row, onEdit: () => editCard(editCardId) }));
 
     return (
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <NavPanel navItems={navItems} />
+        <StepNavPanel items={navItems} ariaLabel="Student profile progress" compact />
 
         <div className="min-w-0 flex-1 space-y-4">
-          <FlashcardShell accent="teal" accentBorder>
-            <div className="flex flex-col items-center text-center">
-              <div className="mb-3">
-                <GlobiculumIconTile tone="teal" size={52}>
-                  <GlobiculumChecklistIcon size={28} />
-                </GlobiculumIconTile>
-              </div>
-              <h3 className="text-lg font-bold text-foreground">You're all set.</h3>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                {answeredCount} of {sections.length} complete
-              </p>
-            </div>
-
-            <div className="mt-5 space-y-1.5">
-              {sections.map((section) => {
-                const Icon = section.icon;
-                return (
-                  <button
-                    key={section.key}
-                    type="button"
-                    onClick={() => editCard(section.editCardId)}
-                    className="flex w-full items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-left transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                  >
-                    <GlobiculumIconTile tone={section.tileColor} size={36} accent={false}>
-                      <Icon size={18} />
-                    </GlobiculumIconTile>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{section.label}</span>
-                      <span className="block truncate text-sm font-medium text-foreground">{section.value ?? "—"}</span>
-                    </span>
-                    <img src={editIcon} className="h-3.5 w-3.5 shrink-0 object-contain" alt="" aria-hidden="true" draggable={false} />
-                  </button>
-                );
-              })}
-            </div>
-
-            <CardNav onBack={backFromSummary} onNext={onContinue} />
-          </FlashcardShell>
+          <StepSummaryCard
+            title="You're all set."
+            accent="teal"
+            accentBorder
+            rows={rows}
+            onBack={backFromSummary}
+            onContinue={onContinue}
+            continueTo={nextStepName}
+          />
         </div>
       </div>
     );
@@ -1045,7 +890,7 @@ const StudentProfileWizard = ({ formData, setField, errors, onContinue }: Studen
 
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-      <NavPanel navItems={navItems} />
+      <StepNavPanel items={navItems} ariaLabel="Student profile progress" compact />
 
       <div className="min-w-0 flex-1 space-y-3">
         <MobileProgress navItems={navItems} activeLabel={currentCard.title} position={position} total={total} />

@@ -10,6 +10,7 @@ import SectionCard from "../../shared/SectionCard";
 import FlashcardShell from "../../shared/FlashcardShell";
 import FieldError from "../../shared/FieldError";
 import CardNav from "../../shared/CardNav";
+import StepNavPanel, { type StepNavItem } from "../../shared/StepNavPanel";
 import OptionalLabel from "../../shared/OptionalLabel";
 import VoiceInputButton from "../../shared/VoiceInputButton";
 import { NOTES_MAX_CHARS } from "../../shared/submitAssessment";
@@ -136,6 +137,12 @@ const CARD_LABEL: Record<CardId, string> = {
   nervousness: "What Makes You Nervous",
   notes: "Anything Else",
 };
+// The same questions in the step's panel.
+const NAV_LABEL: Record<CardId, string> = {
+  learningStyle: "Learning style",
+  nervousness: "What makes you nervous",
+  notes: "Anything else",
+};
 // The required field each card answers (the notes are optional).
 const CARD_FIELD: Partial<Record<CardId, "learningStyles" | "nervousness">> = {
   learningStyle: "learningStyles",
@@ -146,7 +153,17 @@ const isAnswered = (id: CardId, formData: AssessmentFormData) => {
   return !field || formData[field].length > 0;
 };
 
-const WrapUpStep = ({ formData, setField, toggleArrayField, errors, validationAttempt = 0, onContinue }: StudentStepProps) => {
+const WrapUpStep = ({
+  formData,
+  setField,
+  toggleArrayField,
+  errors,
+  validationAttempt = 0,
+  onContinue,
+  onPrevStep,
+  prevStepName,
+  nextStepName,
+}: StudentStepProps) => {
   const shouldReduceMotion = useReducedMotion() ?? false;
   const firstName = formData.studentName.trim();
   const title = firstName ? `Almost Done, ${firstName}!` : "Almost Done";
@@ -166,6 +183,21 @@ const WrapUpStep = ({ formData, setField, toggleArrayField, errors, validationAt
     if (first !== -1) setCardIndex(first);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the attempt, not on every answer
   }, [validationAttempt]);
+
+  // The step's panel: every question, ticked once answered, the open one
+  // marked. A question opens from it once those before it are answered.
+  const navItems: StepNavItem[] = ORDER.map((id, idx) => {
+    const answered = id === "notes" ? !!formData.additionalNotes.trim() : isAnswered(id, formData);
+    const status: StepNavItem["status"] = idx === cardIndex ? "current" : answered ? "completed" : idx < cardIndex ? "skipped" : "upcoming";
+    const reachable = ORDER.slice(0, idx).every((before) => isAnswered(before, formData));
+    return {
+      key: id,
+      milestone: "About You",
+      label: NAV_LABEL[id],
+      status,
+      onClick: status !== "current" && reachable ? () => setCardIndex(idx) : undefined,
+    };
+  });
 
   const cardField = CARD_FIELD[currentId];
   const cardError = cardField ? errors[cardField] : undefined;
@@ -198,108 +230,116 @@ const WrapUpStep = ({ formData, setField, toggleArrayField, errors, validationAt
     <SectionCard logo={childLogo} title={title} description="Just a couple more friendly questions.">
       <div className="-mt-4 text-sm text-muted-foreground">We&rsquo;ve got everything we need to build your personalized roadmap.</div>
 
-      <div className="space-y-3">
-        <div className="flex items-center gap-1.5" role="img" aria-label={`Progress: ${cardIndex + 1} of ${ORDER.length}`}>
-          {ORDER.map((id, idx) => (
-            <span
-              key={id}
-              className={cn("h-1.5 flex-1 rounded-full transition-colors duration-200", idx <= cardIndex ? "bg-secondary" : "bg-muted")}
-              aria-hidden="true"
-            />
-          ))}
-        </div>
-        <p className="text-xs font-medium text-muted-foreground">
-          {CARD_LABEL[currentId]} · {cardIndex + 1} of {ORDER.length}
-        </p>
-
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentId}
-            initial={shouldReduceMotion ? undefined : { opacity: 0, x: 24 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={shouldReduceMotion ? undefined : { opacity: 0, x: -24 }}
-            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <FlashcardShell accent="teal" invalid={!!cardError}>
-              {currentId === "learningStyle" && (
-                <>
-                  {cardHeader(<GlobiculumStudentIcon size={40} />, "violet", "Which learning style suits you best?", "Pick as many as sound like you.")}
-                  <div role="group" aria-label="Which learning style suits you best?" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {LEARNING_STYLES.map((style) => (
-                      <LearningStyleCard
-                        key={style.value}
-                        title={style.title}
-                        description={style.description}
-                        icon={style.icon}
-                        tone={style.tone}
-                        selected={formData.learningStyles.includes(style.value)}
-                        onClick={() => toggleArrayField("learningStyles", style.value)}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-
-              {currentId === "nervousness" && (
-                <>
-                  {cardHeader(<CircleAlert size={38} />, "amber", "What makes you nervous?", "About the move. Pick as many as apply.")}
-                  <div role="group" aria-label="What makes you nervous?" className="mt-6 flex flex-wrap gap-2">
-                    {NERVOUSNESS_OPTIONS.map((option) => (
-                      <NervousnessChip
-                        key={option.label}
-                        label={option.label}
-                        icon={option.icon}
-                        tone={option.tone}
-                        selected={formData.nervousness.includes(option.label)}
-                        onClick={() => toggleNervousness(option.label)}
-                      />
-                    ))}
-                  </div>
-                </>
-              )}
-
-              {currentId === "notes" && (
-                <>
-                  {cardHeader(
-                    <MessageSquareText size={38} />,
-                    "violet",
-                    "Anything else you'd like to share?",
-                    "Share anything that would help us understand your situation. We'll take it into account in your report.",
-                    true
-                  )}
-                  <div className="relative mt-6">
-                    <Textarea
-                      id="additional-notes"
-                      rows={4}
-                      maxLength={NOTES_MAX_CHARS}
-                      placeholder="Share anything that would help us understand you better..."
-                      value={formData.additionalNotes}
-                      onChange={(e) => setField("additionalNotes", e.target.value)}
-                      className="pr-12"
-                    />
-                    <VoiceInputButton
-                      label="Say your answer"
-                      onResult={(text) =>
-                        setField("additionalNotes", (formData.additionalNotes ? `${formData.additionalNotes} ${text}` : text).slice(0, NOTES_MAX_CHARS))
-                      }
-                      className="absolute right-2 top-2"
-                    />
-                  </div>
-                </>
-              )}
-
-              <FieldError message={cardError} />
-              {/* Same Back / Next row as the other steps. Next on the last
-                  card (the optional notes) moves on to Review. */}
-              <CardNav
-                onBack={cardIndex > 0 ? () => setCardIndex((i) => Math.max(i - 1, 0)) : undefined}
-                onNext={isLast ? onContinue : () => setCardIndex((i) => Math.min(i + 1, ORDER.length - 1))}
-                nextDisabled={!isAnswered(currentId, formData)}
-                nextLabel={isLast && !formData.additionalNotes.trim() ? "Skip, no notes" : "Next"}
+      {/* The same layout as the other steps: the step's panel on the left
+          (desktop), the card on the right; phones get the bar above the card. */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <StepNavPanel items={navItems} ariaLabel="Wrap-up progress" compact />
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex items-center gap-1.5 lg:hidden" role="img" aria-label={`Progress: ${cardIndex + 1} of ${ORDER.length}`}>
+            {ORDER.map((id, idx) => (
+              <span
+                key={id}
+                className={cn("h-1.5 flex-1 rounded-full transition-colors duration-200", idx <= cardIndex ? "bg-secondary" : "bg-muted")}
+                aria-hidden="true"
               />
-            </FlashcardShell>
-          </motion.div>
-        </AnimatePresence>
+            ))}
+          </div>
+          <p className="text-xs font-medium text-muted-foreground lg:hidden">
+            {CARD_LABEL[currentId]} · {cardIndex + 1} of {ORDER.length}
+          </p>
+
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentId}
+              initial={shouldReduceMotion ? undefined : { opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, x: -24 }}
+              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <FlashcardShell accent="teal" invalid={!!cardError}>
+                {currentId === "learningStyle" && (
+                  <>
+                    {cardHeader(<GlobiculumStudentIcon size={40} />, "violet", "Which learning style suits you best?", "Pick as many as sound like you.")}
+                    <div role="group" aria-label="Which learning style suits you best?" className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {LEARNING_STYLES.map((style) => (
+                        <LearningStyleCard
+                          key={style.value}
+                          title={style.title}
+                          description={style.description}
+                          icon={style.icon}
+                          tone={style.tone}
+                          selected={formData.learningStyles.includes(style.value)}
+                          onClick={() => toggleArrayField("learningStyles", style.value)}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {currentId === "nervousness" && (
+                  <>
+                    {cardHeader(<CircleAlert size={38} />, "amber", "What makes you nervous?", "About the move. Pick as many as apply.")}
+                    <div role="group" aria-label="What makes you nervous?" className="mt-6 flex flex-wrap gap-2">
+                      {NERVOUSNESS_OPTIONS.map((option) => (
+                        <NervousnessChip
+                          key={option.label}
+                          label={option.label}
+                          icon={option.icon}
+                          tone={option.tone}
+                          selected={formData.nervousness.includes(option.label)}
+                          onClick={() => toggleNervousness(option.label)}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {currentId === "notes" && (
+                  <>
+                    {cardHeader(
+                      <MessageSquareText size={38} />,
+                      "violet",
+                      "Anything else you'd like to share?",
+                      "Share anything that would help us understand your situation. We'll take it into account in your report.",
+                      true
+                    )}
+                    <div className="relative mt-6">
+                      <Textarea
+                        id="additional-notes"
+                        rows={4}
+                        maxLength={NOTES_MAX_CHARS}
+                        placeholder="Share anything that would help us understand you better..."
+                        value={formData.additionalNotes}
+                        onChange={(e) => setField("additionalNotes", e.target.value)}
+                        className="pr-12"
+                      />
+                      <VoiceInputButton
+                        label="Say your answer"
+                        onResult={(text) =>
+                          setField("additionalNotes", (formData.additionalNotes ? `${formData.additionalNotes} ${text}` : text).slice(0, NOTES_MAX_CHARS))
+                        }
+                        className="absolute right-2 top-2"
+                      />
+                    </div>
+                  </>
+                )}
+
+                <FieldError message={cardError} />
+                {/* Same Back / Next row as the other steps. Back on the first
+                    card returns to the Academic step; Next on the last card
+                    (the optional notes) moves on to Review. */}
+                <CardNav
+                  onBack={cardIndex > 0 ? () => setCardIndex((i) => Math.max(i - 1, 0)) : onPrevStep}
+                  backTo={cardIndex > 0 ? undefined : prevStepName}
+                  onNext={isLast ? onContinue : () => setCardIndex((i) => Math.min(i + 1, ORDER.length - 1))}
+                  nextDisabled={!isAnswered(currentId, formData)}
+                  nextLabel={isLast && !formData.additionalNotes.trim() ? "Skip, no notes" : "Next"}
+                  nextTo={isLast && formData.additionalNotes.trim() ? nextStepName : undefined}
+                />
+              </FlashcardShell>
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
     </SectionCard>
   );

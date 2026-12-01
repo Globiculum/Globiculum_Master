@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  Check, Minus, Plus, X,
+  Check, Plus, X,
   Calculator, Sigma, Shapes, Infinity as InfinityIcon, FlaskConical, TestTube, Atom, Dna, Code,
   BookOpen, PenTool, Languages, Landmark, ScrollText, Scale, Compass, Brain, Users, TrendingUp,
   Receipt, Briefcase, Leaf, Palette, GraduationCap,
@@ -170,25 +170,6 @@ const ConfidenceButton = ({
 
 type NavStatus = "completed" | "current" | "upcoming" | "skipped";
 
-const NAV_DOT_STYLE: Record<NavStatus, string> = {
-  completed: "border-secondary bg-secondary text-secondary-foreground",
-  current: "border-violet bg-violet text-violet-foreground shadow-glow-sm",
-  upcoming: "border-border bg-card text-transparent",
-  skipped: "border-border bg-muted text-muted-foreground",
-};
-const NAV_LINE_STYLE: Record<NavStatus, string> = {
-  completed: "bg-secondary",
-  current: "bg-violet",
-  upcoming: "bg-border",
-  skipped: "bg-border",
-};
-const NAV_LABEL_STYLE: Record<NavStatus, string> = {
-  completed: "text-foreground",
-  current: "text-foreground font-semibold",
-  upcoming: "text-muted-foreground",
-  skipped: "text-muted-foreground/70",
-};
-
 interface NavItem {
   key: string;
   label: string;
@@ -197,86 +178,11 @@ interface NavItem {
   onClick?: () => void;
 }
 
-const NavDot = ({ status }: { status: NavStatus }) => (
-  <span
-    className={cn(
-      "relative z-10 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 transition-colors duration-200",
-      NAV_DOT_STYLE[status]
-    )}
-  >
-    {status === "completed" && <Check className="h-3 w-3" aria-hidden="true" />}
-    {status === "skipped" && <Minus className="h-2.5 w-2.5" aria-hidden="true" />}
-    {status === "current" && <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />}
-  </span>
-);
-
-const NavRow = ({ item, isLast }: { item: NavItem; isLast: boolean }) => {
-  const content = (
-    <>
-      <NavDot status={item.status} />
-      <span className="min-w-0">
-        <span className={cn("block truncate text-sm", NAV_LABEL_STYLE[item.status])}>{item.label}</span>
-        {item.sublabel && (
-          <span
-            className={cn(
-              "block text-xs",
-              item.status === "completed" && "font-medium text-secondary",
-              item.status === "current" && "font-medium text-violet",
-              (item.status === "skipped" || item.status === "upcoming") && "text-muted-foreground/70"
-            )}
-          >
-            {item.sublabel}
-          </span>
-        )}
-      </span>
-    </>
-  );
-
-  return (
-    <li className="relative pb-3 last:pb-0">
-      {!isLast && (
-        <span
-          className={cn("absolute left-[9px] top-6 h-full w-0.5", NAV_LINE_STYLE[item.status])}
-          aria-hidden="true"
-        />
-      )}
-      {item.onClick ? (
-        <button
-          type="button"
-          onClick={item.onClick}
-          className="relative z-10 flex w-full items-center gap-2.5 rounded-lg p-0.5 text-left transition-colors hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {content}
-        </button>
-      ) : (
-        <div
-          className={cn(
-            "relative z-10 flex items-center gap-2.5 rounded-lg p-0.5",
-            item.status === "current" && "bg-violet/5"
-          )}
-        >
-          {content}
-        </div>
-      )}
-    </li>
-  );
-};
-
-const NavPanel = ({ navItems, navTitle }: { navItems: NavItem[]; navTitle: string; navSubtitle?: string }) => (
-  <nav aria-label="Academic path progress" className="hidden lg:block lg:w-[232px] lg:shrink-0">
-    <div className="lg:sticky lg:top-4">
-      <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{navTitle}</h3>
-      <ol className="mt-3">
-        {navItems.map((item, i) => (
-          <NavRow key={item.key} item={item} isLast={i === navItems.length - 1} />
-        ))}
-      </ol>
-    </div>
-  </nav>
-);
-
-const MobileProgress = ({ navItems, activeLabel, position, total }: { navItems: NavItem[]; activeLabel: string; position: number; total: number }) => (
-  <div className="mb-4 lg:hidden">
+// The section's progress above its cards: a bar per card and "Mathematics · 1
+// of 5". The step's own panel sits on the left (shared/StepNavPanel.tsx), so
+// the section no longer has a rail of its own.
+const SectionProgress = ({ navItems, activeLabel, position, total }: { navItems: NavItem[]; activeLabel: string; position: number; total: number }) => (
+  <div className="mb-4">
     <div className="flex items-center gap-1.5" role="img" aria-label={`Progress: ${position} of ${total}`}>
       {navItems.map((item) => (
         <span
@@ -310,8 +216,6 @@ interface AcademicPathFlashcardsProps {
   // Student's output is byte-identical if none are passed. Parent passes
   // observer-framed text (see ParentStep2.tsx) without changing layout,
   // animation, or the interaction pattern itself.
-  navTitle?: string;
-  navSubtitle?: string;
   confidenceHint?: string;
   microcopy?: Partial<Record<ConfidenceValue, string>>;
   // Entries that live in academicPath but belong to a different section
@@ -340,6 +244,8 @@ interface AcademicPathFlashcardsProps {
   nextSectionId?: string;
   /** Back on the first card: to the previous section. Hidden when omitted. */
   onBack?: () => void;
+  /** Set when that Back leaves the step: the previous step's name. */
+  backTo?: string;
   /** Next on the summary: to the next section. Without it, Next scrolls to nextSectionId. */
   onNext?: () => void;
 }
@@ -354,8 +260,6 @@ const AcademicPathFlashcards = ({
   setAcademicPath,
   setConfidence,
   error,
-  navTitle = "Your Academic Path",
-  navSubtitle = "Tell us how each subject feels.",
   confidenceHint,
   microcopy,
   excludeFromCustom = [],
@@ -370,6 +274,7 @@ const AcademicPathFlashcards = ({
   showCustomCard = true,
   nextSectionId = "academic-path-next-section",
   onBack,
+  backTo,
   onNext,
 }: AcademicPathFlashcardsProps) => {
   const resolvedMicrocopy: Record<ConfidenceValue, string> = { ...DEFAULT_MICROCOPY, ...microcopy };
@@ -505,8 +410,10 @@ const AcademicPathFlashcards = ({
     document.getElementById(nextSectionId)?.scrollIntoView({ behavior: shouldReduceMotion ? "auto" : "smooth", block: "start" });
   };
 
-  // Back on a card: the previous card, or from the first card the previous section.
+  // Back on a card: the previous card, or from the first card the previous
+  // section (or step, named by backTo).
   const backFromCard = cardIndex > 0 ? goBackOneCard : onBack;
+  const backFromCardTo = cardIndex > 0 ? undefined : backTo;
 
   // Drives both the persistent left nav (desktop) and the compact progress
   // dots (mobile) — same source of truth in every phase, so the left side
@@ -574,8 +481,6 @@ const AcademicPathFlashcards = ({
 
     return (
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <NavPanel navItems={navItems} navTitle={navTitle} navSubtitle={navSubtitle} />
-
         <div className="min-w-0 flex-1 space-y-4">
           <FlashcardShell accent="teal">
             <div className="flex flex-col items-center text-center">
@@ -628,10 +533,8 @@ const AcademicPathFlashcards = ({
 
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      <NavPanel navItems={navItems} navTitle={navTitle} navSubtitle={navSubtitle} />
-
       <div className="min-w-0 flex-1 space-y-3">
-        <MobileProgress navItems={navItems} activeLabel={activeLabel} position={position} total={totalCards} />
+        <SectionProgress navItems={navItems} activeLabel={activeLabel} position={position} total={totalCards} />
         <FieldError message={error} />
 
         <AnimatePresence mode="wait">
@@ -702,6 +605,7 @@ const AcademicPathFlashcards = ({
 
               <CardNav
                 onBack={backFromCard}
+                backTo={backFromCardTo}
                 onNext={finishCustomSubjects}
                 nextDisabled={isTransitioning}
                 nextLabel={customSubjects.length > 0 ? "Next" : "Skip, none to add"}
@@ -745,7 +649,7 @@ const AcademicPathFlashcards = ({
                 </div>
                 {/* Picking a level moves on by itself; Next is for moving on
                     without changing an answer already given. */}
-                <CardNav onBack={backFromCard} onNext={advance} nextDisabled={!currentSubjectSelected || isTransitioning} />
+                <CardNav onBack={backFromCard} backTo={backFromCardTo} onNext={advance} nextDisabled={!currentSubjectSelected || isTransitioning} />
                 </FlashcardShell>
               </motion.div>
             )

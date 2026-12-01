@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import AssessmentFooter from "../../shared/AssessmentFooter";
 import { percentAnswered } from "../../shared/formProgress";
 import type { AssessmentStepperStep as StepperStep } from "../../shared/AssessmentStepper";
 import backIcon from "@/assets/icons-3d/back.png";
@@ -86,15 +85,56 @@ const ParentAssessmentHeader = ({
   </div>
 );
 
+// The answers are saved to this tab as they're given; "Saved" shows briefly
+// beside "Your Process" (it used to sit in the page's bottom bar, removed on
+// 30 Nov 2026).
+const SaveIndicator = ({ status }: { status: "idle" | "saving" | "saved" }) => (
+  <span
+    role="status"
+    aria-live="polite"
+    className={cn(
+      "inline-flex items-center gap-1 text-[11px] font-medium normal-case tracking-normal text-muted-foreground transition-opacity duration-300",
+      status === "idle" ? "opacity-0" : "opacity-100"
+    )}
+  >
+    {status === "saving" && (
+      <>
+        <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+        Saving…
+      </>
+    )}
+    {status === "saved" && (
+      <>
+        <Check className="h-3 w-3 text-secondary" aria-hidden="true" />
+        Saved
+      </>
+    )}
+  </span>
+);
+
 // "Your Process" — a bordered card of its own, sitting beside the header,
 // with checkmark nodes joined by dotted connector lines: reached steps
 // (current + completed) get a filled teal node, upcoming stays a plain
-// outline. Purely a status display, not interactive/clickable, and still
-// the only progress indicator in the layout (no separate sidebar/donut).
+// outline. Still the only progress indicator in the layout (no separate
+// sidebar/donut). The steps before the current one are buttons (since 1 Dec
+// 2026): one tap goes back to that step, instead of Back through every card.
+// Later steps are reached with the cards' Continue, which checks the answers.
 // The percentage and each step's bar fill come from the answers given
 // (stepShares, see shared/formProgress.ts), so an empty form reads 0%; the
 // Review bar fills once Review is open.
-const ParentAssessmentStepper = ({ steps, currentIndex, stepShares }: { steps: StepperStep[]; currentIndex: number; stepShares: number[] }) => {
+const ParentAssessmentStepper = ({
+  steps,
+  currentIndex,
+  stepShares,
+  saveStatus = "idle",
+  onStepSelect,
+}: {
+  steps: StepperStep[];
+  currentIndex: number;
+  stepShares: number[];
+  saveStatus?: "idle" | "saving" | "saved";
+  onStepSelect?: (index: number) => void;
+}) => {
   const percent = percentAnswered(stepShares);
   const fill = (index: number) => (index < stepShares.length ? stepShares[index] : index <= currentIndex ? 1 : 0);
   return (
@@ -103,8 +143,11 @@ const ParentAssessmentStepper = ({ steps, currentIndex, stepShares }: { steps: S
         aria-hidden="true"
         className="pointer-events-none absolute -right-8 -top-10 h-24 w-24 rounded-full bg-secondary/[0.07] blur-2xl"
       />
-      <div className="relative mb-3 flex items-center justify-between">
-        <p className="text-[11px] font-bold uppercase tracking-[1.5px] text-muted-foreground">Your Process</p>
+      <div className="relative mb-3 flex items-center justify-between gap-3">
+        <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[1.5px] text-muted-foreground">
+          Your Process
+          <SaveIndicator status={saveStatus} />
+        </p>
         <span className="flex items-baseline gap-0.5 tabular-nums">
           <span className="text-lg font-extrabold leading-none text-secondary">{percent}</span>
           <span className="text-[11px] font-bold text-secondary">%</span>
@@ -122,12 +165,12 @@ const ParentAssessmentStepper = ({ steps, currentIndex, stepShares }: { steps: S
         ))}
       </div>
 
-      <ol className="relative flex items-start justify-between" aria-label="Assessment progress">
+      <ol className="relative -mx-1 flex items-start justify-between" aria-label="Assessment progress">
         {steps.map((step, index) => {
           const isReached = index <= currentIndex;
           const isCurrent = index === currentIndex;
-          return (
-            <li key={step.id} className="flex flex-col items-center gap-1.5">
+          const content = (
+            <>
               <span
                 aria-current={isCurrent ? "step" : undefined}
                 className={cn(
@@ -144,11 +187,28 @@ const ParentAssessmentStepper = ({ steps, currentIndex, stepShares }: { steps: S
               <span
                 className={cn(
                   "text-center text-[10px] leading-tight",
-                  isCurrent ? "font-bold text-primary" : isReached ? "font-medium text-secondary" : "text-muted-foreground"
+                  isCurrent ? "font-bold text-primary" : isReached ? "font-medium text-secondary group-hover:underline" : "text-muted-foreground"
                 )}
               >
                 {SHORT_STEP_LABELS[step.id] ?? step.title}
               </span>
+            </>
+          );
+          return (
+            <li key={step.id}>
+              {onStepSelect && index < currentIndex ? (
+                <button
+                  type="button"
+                  onClick={() => onStepSelect(index)}
+                  aria-label={`Back to ${step.title}`}
+                  title={`Back to ${step.title}`}
+                  className="group flex flex-col items-center gap-1.5 rounded-lg px-1 py-0.5 transition-colors hover:bg-secondary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className="flex flex-col items-center gap-1.5 px-1 py-0.5">{content}</div>
+              )}
             </li>
           );
         })}
@@ -164,12 +224,9 @@ interface ParentAssessmentLayoutProps {
   currentIndex: number;
   /** Share of each question step answered (0-1), Review excluded. */
   stepShares: number[];
-  onBack: () => void;
-  onNext: () => void;
-  /** False until the step's required answers are in; Continue shows dimmed. */
-  canProceed: boolean;
   saveStatus?: "idle" | "saving" | "saved";
-  isFirstStep: boolean;
+  /** Opens an earlier step (the stepper's steps before the current one). */
+  onStepSelect?: (index: number) => void;
   isLastStep: boolean;
   /** True when the user arrived from the Reports History "Retake" button. */
   isRetake?: boolean;
@@ -186,11 +243,8 @@ const ParentAssessmentLayout = ({
   steps,
   currentIndex,
   stepShares,
-  onBack,
-  onNext,
-  canProceed,
   saveStatus,
-  isFirstStep,
+  onStepSelect,
   isLastStep,
   isRetake = false,
   onSkipToReview,
@@ -211,7 +265,7 @@ const ParentAssessmentLayout = ({
               : "Answer a few questions to generate your child's personalized curriculum transition report."
           }
         />
-        <ParentAssessmentStepper steps={steps} currentIndex={currentIndex} stepShares={stepShares} />
+        <ParentAssessmentStepper steps={steps} currentIndex={currentIndex} stepShares={stepShares} saveStatus={saveStatus} onStepSelect={onStepSelect} />
       </div>
       {/* Retake banner with "Back to Review" shortcut — only on non-review steps */}
       {isRetake && !isLastStep && onSkipToReview && <RetakeBar onSkipToReview={onSkipToReview} />}
@@ -227,9 +281,9 @@ const ParentAssessmentLayout = ({
           {children}
         </motion.div>
       </AnimatePresence>
-      {/* Hidden on the Review step (isLastStep) — ParentStep5 supplies its own
-          sticky ReviewActionBar instead, mirroring Student's equivalent gate. */}
-      {!isLastStep && <AssessmentFooter onPrev={onBack} onNext={onNext} saveStatus={saveStatus} isFirstStep={isFirstStep} canProceed={canProceed} />}
+      {/* No page-level Previous / Continue bar: each card's own Back / Next
+          moves between questions and steps (shared/CardNav.tsx), and the
+          Review step has its own action bar. */}
     </div>
   </div>
 );

@@ -20,7 +20,12 @@ export interface ParentStepProps {
   onSubjectsCompleteChange?: (complete: boolean) => void;
   /** Academic Path only: subject cards answered, for the progress card. */
   onSubjectsProgressChange?: (progress: SubjectProgress) => void;
-  /** The page's Continue (validate the step, then go to the next one), used
-   * by Next on the step's last card. */
+  /** Validates the step, then goes to the next one: Continue on the step's
+   * summary or last card. */
   onContinue?: () => void;
+  /** The step before, for Back on the step's first card (none on the first step). */
+  onPrevStep?: () => void;
+  /** The neighbouring steps' names: "Back to …" and "Continue to …". */
+  prevStepName?: string;
+  nextStepName?: string;
 }

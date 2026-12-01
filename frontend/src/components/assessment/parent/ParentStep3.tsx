@@ -10,7 +10,7 @@ import type { ParentStepProps } from "./types";
 // the previous static form (see ParentLearningProfileWizard.tsx), only the
 // presentation changed.
 
-const ParentStep3 = ({ formData, onFieldChange, onArrayToggle, fieldErrors, validationAttempt, onContinue }: ParentStepProps) => {
+const ParentStep3 = ({ formData, onFieldChange, onArrayToggle, fieldErrors, validationAttempt, onContinue, onPrevStep, prevStepName, nextStepName }: ParentStepProps) => {
   const childFirstName = formData.childName.trim();
   const subtitle = childFirstName ? `Help us understand ${childFirstName}'s preferred learning style.` : "Help us understand your child's preferred learning style.";
 
@@ -24,6 +24,9 @@ const ParentStep3 = ({ formData, onFieldChange, onArrayToggle, fieldErrors, vali
         fieldErrors={fieldErrors}
         validationAttempt={validationAttempt}
         onContinue={onContinue}
+        onPrevStep={onPrevStep}
+        prevStepName={prevStepName}
+        nextStepName={nextStepName}
       />
     </SectionCard>
   );

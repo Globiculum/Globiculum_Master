@@ -11,9 +11,9 @@ import type { ParentStepProps } from "./types";
 // ParentSchoolProfileWizard, asked one at a time. Previous Learning used to be
 // a separate box under the wizard, so it showed below every card.
 
-const ParentStep1 = ({ formData, onFieldChange, fieldErrors, onContinue }: ParentStepProps) => (
+const ParentStep1 = ({ formData, onFieldChange, fieldErrors, onContinue, nextStepName }: ParentStepProps) => (
   <SectionCard logo={parentLogo} title="Your child's school & transition plans.">
-    <ParentSchoolProfileWizard formData={formData} onFieldChange={onFieldChange} fieldErrors={fieldErrors} onContinue={onContinue} />
+    <ParentSchoolProfileWizard formData={formData} onFieldChange={onFieldChange} fieldErrors={fieldErrors} onContinue={onContinue} nextStepName={nextStepName} />
   </SectionCard>
 );
 

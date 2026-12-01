@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Check, Minus, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { GlobiculumChecklistIcon, GlobiculumEducationIcon, GlobiculumGlobeIcon, GlobiculumIconTile } from "@/components/icons";
@@ -13,6 +13,7 @@ import { NEW_TO_LANGUAGE, newSchoolLanguageGrade, newSchoolLanguageLabel, school
 import { LANGUAGE_LEVEL_MESSAGE, hasKnownLanguageLevel, missingSchoolLanguageLevels } from "../../shared/stepRules";
 import type { AssessmentFormData } from "../../shared/types";
 import CardNav from "../../shared/CardNav";
+import { FOREIGN_LANGUAGE_CHIPS, FOREIGN_LEVELS, foreignLanguageLabel } from "../../shared/foreignLanguages";
 
 // Two cards now, not four: Indian Languages is a select-then-rate
 // multi-select (pick every language that applies from one chip grid, then a
@@ -27,21 +28,8 @@ import CardNav from "../../shared/CardNav";
 
 const INDIAN_LANGUAGES = ["Hindi", "Sanskrit", "Bengali", "Tamil", "Telugu", "Kannada"];
 
-const FOREIGN_LANGUAGE_CHIPS = [
-  { value: "spanish", label: "Spanish" },
-  { value: "french", label: "French" },
-];
-
-const FOREIGN_LEVELS = [
-  { value: "beginner", label: "Beginner" },
-  { value: "intermediate", label: "Intermediate" },
-  { value: "advanced", label: "Advanced" },
-];
-
 const foreignLabel = (formData: AssessmentFormData): string =>
-  formData.foreignLanguageName === "other"
-    ? formData.foreignLanguageNameOther || "Other language"
-    : FOREIGN_LANGUAGE_CHIPS.find((f) => f.value === formData.foreignLanguageName)?.label ?? formData.foreignLanguageName;
+  foreignLanguageLabel(formData.foreignLanguageName, formData.foreignLanguageNameOther);
 
 // "school" (the Indian language at the new school) is only asked for Classes
 // 6-10 of an Indian board; it follows the languages already known.
@@ -279,62 +267,12 @@ const LanguageJourneyCard = ({ formData, setField, error, levelError, validation
     return { id, label: CARD_LABEL[id], status, onClick: status === "completed" || status === "skipped" ? () => editCard(id) : undefined };
   });
 
-  // The left rail (desktop). Shown in the cards and in the summary, so the
-  // finished section keeps the same width as the other Academic Path sections.
-  const rail = (
-    <nav aria-label="Language exposure progress" className="hidden lg:block lg:w-[232px] lg:shrink-0">
-      <div className="lg:sticky lg:top-4">
-        <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground">Language Exposure</h3>
-        <ol className="mt-3">
-          {navItems.map((item, i) => (
-            <li key={item.id} className="relative pb-3 last:pb-0">
-              {i !== navItems.length - 1 && (
-                <span
-                  className={cn("absolute left-[9px] top-6 h-full w-0.5", item.status === "completed" || item.status === "skipped" ? "bg-secondary" : "bg-border")}
-                  aria-hidden="true"
-                />
-              )}
-              {item.onClick ? (
-                <button type="button" onClick={item.onClick} className="relative z-10 flex w-full items-center gap-2.5 rounded-lg p-0.5 text-left transition-colors hover:bg-muted/40">
-                  <span
-                    className={cn(
-                      "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2",
-                      item.status === "completed" ? "border-secondary bg-secondary text-secondary-foreground" : "border-border bg-card"
-                    )}
-                  >
-                    {item.status === "completed" && <Check className="h-3 w-3" aria-hidden="true" />}
-                    {item.status === "skipped" && <Minus className="h-2.5 w-2.5" aria-hidden="true" />}
-                  </span>
-                  <span className={cn("block truncate text-sm", item.status === "completed" ? "font-medium text-secondary" : "text-muted-foreground")}>{item.label}</span>
-                </button>
-              ) : (
-                <div className="relative z-10 flex items-center gap-2.5 rounded-lg p-0.5">
-                  <span
-                    className={cn(
-                      "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2",
-                      item.status === "current" ? "border-violet bg-violet" : "border-border bg-card"
-                    )}
-                  >
-                    {item.status === "current" && <span className="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />}
-                  </span>
-                  <span className={cn("block truncate text-sm", item.status === "current" ? "font-semibold text-foreground" : "text-muted-foreground")}>{item.label}</span>
-                </div>
-              )}
-            </li>
-          ))}
-        </ol>
-      </div>
-    </nav>
-  );
-
   if (phase === "summary") {
     const schoolLanguage = schoolGrade ? newSchoolLanguageLabel(formData.targetLanguage) : undefined;
     const totalSelected = formData.selectedLanguages.length + (hasForeign ? 1 : 0) + (schoolLanguage ? 1 : 0);
 
     return (
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        {rail}
-
         <div className="min-w-0 flex-1 space-y-3">
           <FlashcardShell>
             <div className="flex flex-col items-center text-center">
@@ -427,10 +365,8 @@ const LanguageJourneyCard = ({ formData, setField, error, levelError, validation
 
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-      {rail}
-
       <div className="min-w-0 flex-1 space-y-3">
-        <div className="mb-1 flex items-center gap-1.5 lg:hidden" role="img" aria-label={`Progress: ${position} of ${total}`}>
+        <div className="mb-1 flex items-center gap-1.5" role="img" aria-label={`Progress: ${position} of ${total}`}>
           {navItems.map((item) => (
             <span
               key={item.id}
@@ -444,7 +380,7 @@ const LanguageJourneyCard = ({ formData, setField, error, levelError, validation
             />
           ))}
         </div>
-        <p className="text-xs font-medium text-muted-foreground lg:hidden">
+        <p className="text-xs font-medium text-muted-foreground">
           {CARD_LABEL[currentId]} · {position} of {total}
         </p>
 

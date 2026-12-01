@@ -221,8 +221,6 @@ const ParentAssessment = ({
   const [subjectsComplete, setSubjectsComplete] = useState(false);
   const [subjectsProgress, setSubjectsProgress] = useState<SubjectProgress | null>(null);
   const stepContext = { subjectsComplete };
-  // Continue stays dimmed until every required answer on the step is in.
-  const canProceed = validateParentStep(currentStep, formData, stepContext).valid;
   // "Your Process": how much of each step is answered.
   const stepShares = parentStepShares(formData, subjectsProgress);
 
@@ -351,8 +349,20 @@ const ParentAssessment = ({
     setCurrentStep(0);
   };
 
-  // onContinue: Next on a step's last card does what the page's Continue does.
-  const stepProps = { formData, onFieldChange, onArrayToggle, onRecordFieldChange, fieldErrors, validationAttempt, onContinue: goNext };
+  // The cards are the only navigation: a step's summary or last card continues
+  // to the next step (named), and its first card goes back to the one before.
+  const stepProps = {
+    formData,
+    onFieldChange,
+    onArrayToggle,
+    onRecordFieldChange,
+    fieldErrors,
+    validationAttempt,
+    onContinue: goNext,
+    onPrevStep: currentStep > 0 ? goPrev : undefined,
+    prevStepName: STEPPER_STEPS[currentStep - 1]?.title,
+    nextStepName: STEPPER_STEPS[currentStep + 1]?.title,
+  };
 
   const renderStep = () => {
     switch (currentStep) {
@@ -389,11 +399,8 @@ const ParentAssessment = ({
       steps={STEPPER_STEPS}
       currentIndex={currentStep}
       stepShares={stepShares}
-      onBack={goPrev}
-      onNext={goNext}
-      canProceed={canProceed}
       saveStatus={saveStatus}
-      isFirstStep={currentStep === 0}
+      onStepSelect={goToStep}
       isLastStep={currentStep === PARENT_TOTAL_STEPS - 1}
       isRetake={isRetake}
       onSkipToReview={isRetake && currentStep < PARENT_TOTAL_STEPS - 1 ? handleSkipToReview : undefined}

@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
-import AssessmentFooter from "../../shared/AssessmentFooter";
 import { percentAnswered } from "../../shared/formProgress";
 import type { AssessmentStepperStep as StepperStep } from "../../shared/AssessmentStepper";
 import StepCelebrationToast from "./StepCelebrationToast";
@@ -11,8 +10,7 @@ import backIcon from "@/assets/icons-3d/back.png";
 // Sprint 1.1/1.2: Student-only chrome, forked from the shared
 // AssessmentHeader/AssessmentStepper/ProgressSidebar/AssessmentContainer/
 // AssessmentBackground so Parent Assessment's chrome is unaffected — Parent
-// still renders the original shared components unchanged. AssessmentFooter
-// stays shared since it didn't need to change.
+// still renders the original shared components unchanged.
 
 // Two static, very-low-opacity glows — calmer than the shared
 // AssessmentBackground (which drifts 3 orbs + 5 floating icons + grain);
@@ -85,11 +83,23 @@ const StudentAssessmentHeader = ({ onChangePersona, title, subtitle }: { onChang
 // "Your Process" — a bordered card of its own, sitting beside the header,
 // with checkmark nodes joined by dotted connector lines: reached steps
 // (current + completed) get a filled teal node, upcoming stays a plain
-// outline. Purely a status display, not interactive/clickable, and still
-// the only progress indicator in the layout (no separate sidebar/donut).
+// outline. Still the only progress indicator in the layout (no separate
+// sidebar/donut). The steps before the current one are buttons (since 1 Dec
+// 2026): one tap goes back to that step, instead of Back through every card.
+// Later steps are reached with the cards' Continue, which checks the answers.
 // Percentage and bar fill come from the answers given (stepShares, see
 // shared/formProgress.ts), so an empty form reads 0%.
-const StudentAssessmentStepper = ({ steps, currentIndex, stepShares }: { steps: StepperStep[]; currentIndex: number; stepShares: number[] }) => {
+const StudentAssessmentStepper = ({
+  steps,
+  currentIndex,
+  stepShares,
+  onStepSelect,
+}: {
+  steps: StepperStep[];
+  currentIndex: number;
+  stepShares: number[];
+  onStepSelect?: (index: number) => void;
+}) => {
   const percent = percentAnswered(stepShares);
   const fill = (index: number) => (index < stepShares.length ? stepShares[index] : index <= currentIndex ? 1 : 0);
   return (
@@ -117,12 +127,12 @@ const StudentAssessmentStepper = ({ steps, currentIndex, stepShares }: { steps: 
         ))}
       </div>
 
-      <ol className="relative flex items-start justify-between" aria-label="Assessment progress">
+      <ol className="relative -mx-1 flex items-start justify-between" aria-label="Assessment progress">
         {steps.map((step, index) => {
           const isReached = index <= currentIndex;
           const isCurrent = index === currentIndex;
-          return (
-            <li key={step.id} className="flex flex-col items-center gap-1.5">
+          const content = (
+            <>
               <span
                 aria-current={isCurrent ? "step" : undefined}
                 className={cn(
@@ -139,11 +149,28 @@ const StudentAssessmentStepper = ({ steps, currentIndex, stepShares }: { steps: 
               <span
                 className={cn(
                   "text-center text-[11px] leading-tight",
-                  isCurrent ? "font-bold text-primary" : isReached ? "font-medium text-secondary" : "text-muted-foreground"
+                  isCurrent ? "font-bold text-primary" : isReached ? "font-medium text-secondary group-hover:underline" : "text-muted-foreground"
                 )}
               >
                 {SHORT_STEP_LABELS[step.id] ?? step.title}
               </span>
+            </>
+          );
+          return (
+            <li key={step.id}>
+              {onStepSelect && index < currentIndex ? (
+                <button
+                  type="button"
+                  onClick={() => onStepSelect(index)}
+                  aria-label={`Back to ${step.title}`}
+                  title={`Back to ${step.title}`}
+                  className="group flex flex-col items-center gap-1.5 rounded-lg px-1 py-0.5 transition-colors hover:bg-secondary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className="flex flex-col items-center gap-1.5 px-1 py-0.5">{content}</div>
+              )}
             </li>
           );
         })}
@@ -158,11 +185,8 @@ interface AssessmentLayoutProps {
   currentIndex: number;
   /** Share of each question step answered (0-1), Review excluded. */
   stepShares: number[];
-  onBack: () => void;
-  onNext: () => void;
-  /** False until the step's required answers are in; Continue shows dimmed. */
-  canProceed: boolean;
-  isFirstStep: boolean;
+  /** Opens an earlier step (the stepper's steps before the current one). */
+  onStepSelect?: (index: number) => void;
   isLastStep: boolean;
   /** True when the user arrived from the Reports History "Retake" button. */
   isRetake?: boolean;
@@ -174,19 +198,17 @@ interface AssessmentLayoutProps {
 }
 
 // Composes the chrome around whichever step is currently active. The step
-// itself (passed as `children`) owns all of its own fields/state/validation —
-// this component only arranges header, stepper and bottom nav inside a
-// centered, paper-like "canvas" (Sprint 1.2 — an A4-worksheet-inspired
-// object rather than content stretched across the viewport).
+// itself (passed as `children`) owns all of its own fields/state/validation
+// and its Back / Next (shared/CardNav.tsx) — this component only arranges the
+// header and stepper inside a centered, paper-like "canvas" (Sprint 1.2 — an
+// A4-worksheet-inspired object rather than content stretched across the
+// viewport).
 const AssessmentLayout = ({
   onChangePersona,
   steps,
   currentIndex,
   stepShares,
-  onBack,
-  onNext,
-  canProceed,
-  isFirstStep,
+  onStepSelect,
   isLastStep,
   isRetake = false,
   onSkipToReview,
@@ -207,7 +229,7 @@ const AssessmentLayout = ({
               : "Answer a few questions to generate your personalized readiness report."
           }
         />
-        <StudentAssessmentStepper steps={steps} currentIndex={currentIndex} stepShares={stepShares} />
+        <StudentAssessmentStepper steps={steps} currentIndex={currentIndex} stepShares={stepShares} onStepSelect={onStepSelect} />
       </div>
       {/* Retake banner with "Back to Review" shortcut — only on non-review steps */}
       {isRetake && !isLastStep && onSkipToReview && <RetakeBar onSkipToReview={onSkipToReview} />}
@@ -223,9 +245,9 @@ const AssessmentLayout = ({
           {children}
         </motion.div>
       </AnimatePresence>
-      {/* Hidden on the Review step (isLastStep) — StudentReviewStep supplies its
-          own sticky ReviewActionBar instead, mirroring Parent's equivalent gate. */}
-      {!isLastStep && <AssessmentFooter onPrev={onBack} onNext={onNext} isFirstStep={isFirstStep} canProceed={canProceed} />}
+      {/* No page-level Previous / Continue bar: each card's own Back / Next
+          moves between questions and steps, and the Review step has its own
+          action bar. */}
     </div>
   </div>
 );

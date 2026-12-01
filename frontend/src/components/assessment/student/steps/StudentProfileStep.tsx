@@ -14,9 +14,9 @@ import StudentProfileWizard from "./StudentProfileWizard";
 // this step's output is already compatible with validate-student-data /
 // analyze-curriculum without any transformation layer.
 
-const StudentProfileStep = ({ formData, setField, errors, onContinue }: StudentStepProps) => (
+const StudentProfileStep = ({ formData, setField, errors, onContinue, nextStepName }: StudentStepProps) => (
   <SectionCard logo={childLogo} title="Let's get to know you." description="Tell us a little about yourself before we begin.">
-    <StudentProfileWizard formData={formData} setField={setField} errors={errors} onContinue={onContinue} />
+    <StudentProfileWizard formData={formData} setField={setField} errors={errors} onContinue={onContinue} nextStepName={nextStepName} />
   </SectionCard>
 );
 

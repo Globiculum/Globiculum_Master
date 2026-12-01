@@ -9,9 +9,11 @@ import SectionCard from "../shared/SectionCard";
 import FieldError from "../shared/FieldError";
 import CardNav from "../shared/CardNav";
 import OptionalLabel from "../shared/OptionalLabel";
-import SectionChips from "../shared/SectionChips";
-import SingleCardSection from "../shared/SingleCardSection";
+import FlashcardShell from "../shared/FlashcardShell";
+import StepSummaryCard from "../shared/StepSummaryCard";
+import StepNavPanel from "../shared/StepNavPanel";
 import { useSectionFlow } from "../shared/useSectionFlow";
+import { OVERALL_PERFORMANCE_OPTIONS, academicNavItems, academicSummaryRows, type AcademicSectionId } from "../shared/academicSummary";
 import { languageLevelError, newSchoolLanguageError } from "../shared/stepRules";
 import { HighSchoolMathDeepDive } from "../HighSchoolMathDeepDive";
 import AcademicPathFlashcards from "../student/steps/AcademicPathFlashcards";
@@ -38,9 +40,12 @@ import {
 // Shown one section at a time (Core subjects, Electives, Courses, Languages,
 // Performance, Activities), like the School step's one-question-at-a-time
 // cards: every section card has Back on the left and Next on the right, and
-// the chips above show where the parent is. A later section opens only once
-// the earlier required answers are in. They used to be stacked in one long
+// the panel on the left (as on the School step) shows where the parent is and
+// opens any section reached. A later section opens only once the earlier
+// required answers are in. They used to be stacked in one long
 // page, so Language Exposure could be answered before the core subjects.
+// After the last section comes the step's summary, the same card the School
+// step ends with: every section on a row with a pencil, then Continue.
 //
 // Phase E prep: Language Exposure for Indian Schooling + Proficiency per
 // language + Foreign Language Studied are now the same unified "Language
@@ -55,16 +60,6 @@ const EXTRACURRICULARS = [
 // High-school and AP courses (see shared/highSchoolCourses.ts): the gap engine
 // credits what these courses teach on top of the state standards.
 const AP_SUBJECTS = ALL_COURSES;
-
-// Moved here from the Learning Profile step, where it sat alongside a
-// near-duplicate "Typical Grade Range" question asking essentially the same
-// thing — see parentValidation.ts and ParentLearningProfileWizard.tsx.
-const OVERALL_PERFORMANCE_OPTIONS = [
-  { value: "excelling", label: "Excelling" },
-  { value: "above-average", label: "Above Average" },
-  { value: "on-track", label: "On Track" },
-  { value: "needs-support", label: "Needs Support" },
-];
 
 // Grades 11-12 read their subject list from the curriculum database, filtered by
 // the stream chosen in Step 1 (see useCurriculumSubjects). It used to be a
@@ -114,7 +109,7 @@ const getSubjectsByGradeBand = (schoolStage: string, currentCurriculum: string[]
 // applies uniformly since nothing was ever required).
 const NO_REQUIRED_SUBJECTS = new Set<string>();
 
-type SectionId = "core" | "electives" | "courses" | "languages" | "performance" | "activities";
+type SectionId = AcademicSectionId;
 const SECTION_LABEL: Record<SectionId, string> = {
   core: "Core subjects",
   electives: "Electives",
@@ -134,6 +129,9 @@ const ParentStep2 = ({
   onSubjectsCompleteChange,
   onSubjectsProgressChange,
   onContinue,
+  onPrevStep,
+  prevStepName,
+  nextStepName,
 }: ParentStepProps) => {
   const gradeNumber = parseInt(formData.snapshotGrade, 10);
   const isHigherSecondary = HIGHER_SECONDARY_GRADES.includes(gradeNumber);
@@ -279,7 +277,6 @@ const ParentStep2 = ({
         ) ?? null
       );
     },
-    onContinue,
   });
   const activeSection = flow.active;
   const goNextSection = flow.goNext;
@@ -295,12 +292,26 @@ const ParentStep2 = ({
   // them out, unless there's no Electives section to show them in.
   const hasElectivesSection = sections.includes("electives");
   const customElectives = hasElectivesSection ? formData.customElectives ?? [] : [];
+  // academicPath entries that aren't typed-in core subjects (see AcademicPathFlashcards).
+  const notCustomCore = [...AP_SUBJECTS, ...customCourses, ...electiveSubjects, ...customElectives, ...NOT_OFFERED_SUBJECTS];
   // The same name typed on the other card moves it there.
   const keepOutOfElectives = (subject: string) => {
     if ((formData.customElectives ?? []).includes(subject)) {
       onFieldChange("customElectives", (formData.customElectives ?? []).filter((s) => s !== subject));
     }
   };
+
+  // The step's summary: a row per section, each opening it to change it.
+  const summaryRows = academicSummaryRows({
+    sections,
+    answers: formData,
+    coreSubjects,
+    customCore: formData.academicPath.filter((s) => !coreSubjects.includes(s) && !notCustomCore.includes(s)),
+    electiveSubjects,
+    customElectives: customElectives.filter((s) => !electiveSubjects.includes(s)),
+    isComplete: sectionComplete,
+    onEdit: flow.goTo,
+  });
 
   const renderSection = (id: SectionId) => {
     switch (id) {
@@ -314,10 +325,8 @@ const ParentStep2 = ({
             setAcademicPath={(value) => onFieldChange("academicPath", value)}
             setConfidence={(subject, value) => onRecordFieldChange("subjectConfidences", subject, value)}
             error={fieldErrors.academicPath}
-            navTitle="Core Subjects"
-            navSubtitle="See how your child is doing in each subject."
             microcopy={microcopy}
-            excludeFromCustom={[...AP_SUBJECTS, ...customCourses, ...electiveSubjects, ...customElectives, ...NOT_OFFERED_SUBJECTS]}
+            excludeFromCustom={notCustomCore}
             onCustomAdd={keepOutOfElectives}
             customCardTitle="Any other subjects?"
             customCardSubtitle={
@@ -328,7 +337,8 @@ const ParentStep2 = ({
             customCardQuestion="How confident does your child seem in this subject?"
             customCardPlaceholder={hasElectivesSection ? "e.g. Integrated Math III, Ethnic Studies" : undefined}
             summaryTitle="Core subjects are ready."
-            onBack={goPrevSection}
+            onBack={goPrevSection ?? onPrevStep}
+            backTo={goPrevSection ? undefined : prevStepName}
             onNext={goNextSection}
           />
         );
@@ -342,8 +352,6 @@ const ParentStep2 = ({
             setAcademicPath={(value) => onFieldChange("academicPath", value)}
             setConfidence={(subject, value) => onRecordFieldChange("subjectConfidences", subject, value)}
             error={coreIncomplete ? undefined : fieldErrors.academicPath}
-            navTitle={usSourceSystem ? "Current Electives (US School)" : "Electives"}
-            navSubtitle="Optional subjects - mark the ones your child doesn't take."
             microcopy={microcopy}
             customList={customElectives}
             onCustomAdd={(subject) => {
@@ -362,13 +370,7 @@ const ParentStep2 = ({
       case "courses":
         return (
           <>
-            <SingleCardSection
-              railTitle="Courses"
-              itemLabel="High School & AP Courses"
-              itemDetail={apAddedCount > 0 ? `${apAddedCount} added` : formData.coursesTaken === "no" ? "None taken" : "Optional"}
-              complete={coursesAnswered}
-              ariaLabel="Courses"
-            >
+            <FlashcardShell accent="violet">
               <CoursesCard
                 persona="parent"
                 academicPath={formData.academicPath}
@@ -382,7 +384,7 @@ const ParentStep2 = ({
                 onBack={goPrevSection}
                 onNext={goNextSection}
               />
-            </SingleCardSection>
+            </FlashcardShell>
 
             {(formData.academicPath.includes("Algebra") || formData.academicPath.includes("Geometry") || formData.academicPath.includes("Pre-Calculus / Calculus")) &&
               formData.previousLocation === "us" &&
@@ -413,14 +415,7 @@ const ParentStep2 = ({
         );
       case "performance":
         return (
-          <SingleCardSection
-            railTitle="Overall Performance"
-            itemLabel="Overall Performance"
-            complete={!!formData.overallPerformance}
-            accent="teal"
-            invalid={!!fieldErrors.overallPerformance}
-            ariaLabel="Overall performance"
-          >
+          <FlashcardShell accent="teal" invalid={!!fieldErrors.overallPerformance}>
               <div className="flex flex-col items-center text-center">
                 <div className="mb-4">
                   <GlobiculumIconTile tone="violet" size={64}>
@@ -445,19 +440,12 @@ const ParentStep2 = ({
               </div>
               <FieldError message={fieldErrors.overallPerformance} />
               <CardNav onBack={goPrevSection} onNext={goNextSection} nextDisabled={!formData.overallPerformance} />
-          </SingleCardSection>
+          </FlashcardShell>
         );
       case "activities":
         // Asked last, as its own card; it used to sit under every section.
         return (
-          <SingleCardSection
-            railTitle="Activities"
-            itemLabel="Extracurricular Activities"
-            itemDetail={formData.extracurriculars.length > 0 ? `${formData.extracurriculars.length} added` : "Optional"}
-            complete={formData.extracurriculars.length > 0}
-            accent="globe"
-            ariaLabel="Activities"
-          >
+          <FlashcardShell accent="globe">
               <div className="flex flex-col items-center text-center">
                 <div className="mb-4">
                   <GlobiculumIconTile tone="amber" size={64}>
@@ -481,7 +469,7 @@ const ParentStep2 = ({
                 />
               </div>
               <CardNav onBack={goPrevSection} onNext={goNextSection} nextLabel={formData.extracurriculars.length > 0 ? "Next" : "Skip, none"} />
-          </SingleCardSection>
+          </FlashcardShell>
         );
       default:
         return null;
@@ -492,7 +480,7 @@ const ParentStep2 = ({
     <SectionCard logo={parentLogo} title="Academic Path">
       <div className="-mt-4 text-sm text-muted-foreground">Tell us what the student studies today.</div>
 
-      {comparisonNote && (activeSection === "core" || activeSection === "electives") && (
+      {comparisonNote && !flow.onSummary && (activeSection === "core" || activeSection === "electives") && (
         <div className="rounded-lg border border-secondary/30 bg-secondary/5 px-4 py-3 text-sm text-foreground">
           {comparisonNote}
         </div>
@@ -528,21 +516,43 @@ const ParentStep2 = ({
 
       {/* Held back until the subject lists arrive, so the cards don't open on
           a fallback list and then change under the parent. */}
+      {/* The same layout as the School step: the step's panel on the left
+          (desktop), the open section or the summary on the right. */}
       {activeSection && (
-        <>
-          <SectionChips
-            sections={sections}
-            labels={SECTION_LABEL}
-            activeIndex={flow.activeIndex}
-            isComplete={sectionComplete}
-            onSelect={flow.goTo}
-            chipsRef={flow.chipsRef}
+        <div ref={flow.topRef} className="flex scroll-mt-24 flex-col gap-6 lg:flex-row lg:items-start">
+          <StepNavPanel
+            items={academicNavItems({
+              sections,
+              rows: summaryRows,
+              activeIndex: flow.activeIndex,
+              onSummary: flow.onSummary,
+              isComplete: sectionComplete,
+              extracurriculars: formData.extracurriculars,
+              onSelect: flow.goTo,
+            })}
+            ariaLabel="Academic path progress"
+            showAll
           />
-
-          <div key={activeSection} className="animate-in fade-in-0 slide-in-from-right-2 duration-300">
-            {renderSection(activeSection)}
+          <div className="min-w-0 flex-1 space-y-3">
+            {/* Phones have no panel: this line says where the parent is. */}
+            <p className="text-xs font-semibold text-muted-foreground lg:hidden">
+              {flow.onSummary ? "Summary" : `Section ${flow.activeIndex + 1} of ${sections.length} · ${SECTION_LABEL[activeSection]}`}
+            </p>
+            <div key={flow.onSummary ? "summary" : activeSection} className="animate-in fade-in-0 slide-in-from-right-2 duration-300">
+              {flow.onSummary ? (
+                <StepSummaryCard
+                  title="Academic path is ready."
+                  rows={summaryRows}
+                  onBack={flow.backFromSummary}
+                  onContinue={onContinue}
+                  continueTo={nextStepName}
+                />
+              ) : (
+                renderSection(activeSection)
+              )}
+            </div>
           </div>
-        </>
+        </div>
       )}
     </SectionCard>
   );
